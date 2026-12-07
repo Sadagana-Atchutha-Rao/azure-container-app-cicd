@@ -1,3 +1,4 @@
+
 name: Deploy HTML to Azure Container Apps
 
 on:
@@ -14,31 +15,49 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout source code
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: Checkout
-      uses: actions/checkout@v4
+      # 2. Check Azure credentials availability
+      - name: Check Azure secret
+        shell: bash
+        env:
+          AZURE_CREDS: ${{ secrets.AZURE_CREDENTIALS }}
+        run: |
+          if [ -z "$AZURE_CREDS" ]; then
+            echo "AZURE_CREDENTIALS is missing or empty"
+            exit 1
+          else
+            echo "AZURE_CREDENTIALS is available"
+          fi
 
-    - name: Login to Azure
-      uses: azure/login@v1
-      with:
-        creds: ${{ secrets.AZURE_CREDENTIALS }}
+      # 3. Login to Azure
+      - name: Login to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-    # Use ACR login via Azure CLI (no password needed)
-    - name: Login to ACR
-      run: |
-        az acr login --name $(echo $REGISTRY | cut -d'.' -f1)
+      # 4. Login to Azure Container Registry
+      - name: Login to ACR
+        run: |
+          az acr login --name atchuth
 
-    - name: Build image
-      run: |
-        docker build --platform linux/amd64 -t $REGISTRY/$IMAGE_NAME:${{ github.sha }} .
+      # 5. Build Docker image
+      - name: Build image
+        run: |
+          docker build --platform linux/amd64 \
+            -t $REGISTRY/$IMAGE_NAME:${{ github.sha }} .
 
-    - name: Push image
-      run: |
-        docker push $REGISTRY/$IMAGE_NAME:${{ github.sha }}
+      # 6. Push image to ACR
+      - name: Push image
+        run: |
+          docker push $REGISTRY/$IMAGE_NAME:${{ github.sha }}
 
-    - name: Deploy to Container Apps
-      run: |
-        az containerapp update \
-          --name acr-cont \
-          --resource-group mubai-rg \
-          --image $REGISTRY/$IMAGE_NAME:${{ github.sha }}
+      # 7. Deploy image to Azure Container Apps
+      - name: Deploy to Container Apps
+        run: |
+          az containerapp update \
+            --name acr-cont \
+            --resource-group mubai-rg \
+            --image $REGISTRY/$IMAGE_NAME:${{ github.sha }}
